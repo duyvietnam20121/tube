@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.95"
+
+[workspace.dependencies]
+app-core = { path = "crates/core" }
+thiserror = "2"
+
+# QuickJS is too slow unoptimized
+[profile.dev.package.rquickjs-sys]
+opt-level = 3
+[profile.dev.package.rquickjs-core]
+opt-level = 3

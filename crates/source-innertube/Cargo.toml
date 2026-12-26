@@ -1,0 +1,13 @@
+[package]
+name = "source-innertube"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+app-core.workspace = true
+innertube = { git = "https://github.com/moderntube/innertube-rs", rev = "40a419174d39b78838e739107b0a29d12bf1b494" }
+
+# rquickjs ships no prebuilt bindings for Android; generate them at build time.
+[target.'cfg(target_os = "android")'.dependencies]
+rquickjs-sys = { version = "0.12.2", features = ["bindgen"] }
