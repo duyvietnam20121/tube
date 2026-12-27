@@ -136,6 +136,8 @@ impl App {
         language: String,
         region: String,
     ) -> Result<Arc<Self>, AppError> {
+        // Built first: `language` is moved into the struct below.
+        let source = InnertubeSource::new(cookie.as_deref(), &language, &region).map_err(fail)?;
         Ok(Arc::new(Self {
             language,
             incognito: AtomicBool::new(false),
@@ -146,7 +148,7 @@ impl App {
                 .enable_all()
                 .build()
                 .map_err(fail)?,
-            source: Arc::new(InnertubeSource::new(cookie.as_deref(), &language, &region).map_err(fail)?),
+            source: Arc::new(source),
             storage: Mutex::new(Storage::open(Path::new(&database_path)).map_err(fail)?),
         }))
     }

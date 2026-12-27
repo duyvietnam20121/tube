@@ -2,6 +2,8 @@ package app.tube
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
+import androidx.compose.runtime.snapshotFlow
 import android.webkit.CookieManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -147,6 +149,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         player.addListener(listener)
+        // Every message shown in the error dialog also goes to logcat under "Tube".
+        viewModelScope.launch {
+            snapshotFlow { error }.collect { message -> message?.let { Log.e("Tube", it) } }
+        }
         tube.takeCrashReport()?.let { error = "Lần trước app bị văng:\n$it" }
         home.refresh()
         launchReporting { refreshLibrary() }
