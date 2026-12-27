@@ -235,11 +235,21 @@ fn default_nsig_cache_dir() -> Option<std::path::PathBuf> {
     Some(base.join("innertube-rust").join("nsig"))
 }
 
+/// QuickJS has no `structuredClone`; meriyah uses it to copy plain AST nodes, so a deep
+/// copy of objects, arrays and primitives is all that is needed.
+const STRUCTURED_CLONE: &str = r#"
+globalThis.structuredClone ??= function clone(value) {
+    if (value === null || typeof value !== "object" || value instanceof RegExp) return value;
+    if (Array.isArray(value)) return value.map(clone);
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]));
+};
+"#;
+
 /// Eval the bundled lib (meriyah + astring), then the solver core. Both are CommonJS-style
 /// bundles: the core asks `require` for the lib and exports `main` as its default.
 fn solver_setup() -> String {
     format!(
-        "{SOLVER_LIB}\nglobalThis.require = name => lib.lib[name];\n{SOLVER_CORE}\njsc = jsc.default;\n"
+        "{STRUCTURED_CLONE}\n{SOLVER_LIB}\nglobalThis.require = name => lib.lib[name];\n{SOLVER_CORE}\njsc = jsc.default;\n"
     )
 }
 
@@ -354,6 +364,16 @@ mod tests {
         let out = run_quickjs(&setup, code, None)
             .expect("lib should run in quickjs");
         assert!(out.contains("const x = 1 + 2"), "got: {out}");
+    }
+
+    /// Shorthand properties make meriyah call `structuredClone`, which QuickJS lacks.
+    /// YouTube's player script is full of them.
+    #[test]
+    fn the_solver_parses_shorthand_properties() {
+        let code = "const a = 1; const b = ({a}); const {c} = b;";
+        let script = format!("require('astring').generate(require('meriyah').parse('{code}'))");
+        let out = run_quickjs(&solver_setup(), &script, None).expect("should parse");
+        assert!(out.contains("const {c} = b"), "got: {out}");
     }
 
     #[test]
