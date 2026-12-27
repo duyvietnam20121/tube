@@ -5,6 +5,7 @@ import android.telephony.TelephonyManager
 import java.util.Locale
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import uniffi.ffi.App
 
@@ -55,7 +56,17 @@ class TubeApp : Application() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
+        // A deeper buffer rides out slow segment fetches. Playback still starts early.
+        val buffers = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 30_000,
+                /* maxBufferMs = */ 60_000,
+                /* bufferForPlaybackMs = */ 2_500,
+                /* bufferForPlaybackAfterRebufferMs = */ 6_000,
+            )
+            .build()
         ExoPlayer.Builder(this)
+            .setLoadControl(buffers)
             .setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)

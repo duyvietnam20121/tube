@@ -84,7 +84,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var query by mutableStateOf("")
 
-    var quality by mutableStateOf(prefs.getInt("quality", 720))
+    var quality by mutableStateOf(prefs.getInt("quality", 480))
         private set
     var incognito by mutableStateOf(prefs.getBoolean("incognito", false))
         private set
