@@ -12,5 +12,11 @@ app-core.workspace = true
 thiserror.workspace = true
 source-innertube = { path = "../source-innertube" }
 storage = { path = "../storage" }
+tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 uniffi = { version = "0.33", features = ["cli"] }
+
+# Sends the Rust and library logs to logcat.
+[target.'cfg(target_os = "android")'.dependencies]
+tracing-android = "0.2"
+tracing-subscriber = "0.3"

@@ -131,6 +131,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var commentsJob: Job? = null
     var isPlaying by mutableStateOf(false)
         private set
+    var preparing by mutableStateOf(false)
+        private set
     var sleepMinutes by mutableStateOf(0)
         private set
     private var session: Session? = null
@@ -172,12 +174,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         tube.core.also { it.setIncognito(incognito) }
     }
 
-    private fun launchReporting(block: suspend CoroutineScope.() -> Unit) = viewModelScope.launch {
+    private fun launchReporting(
+        block: suspend CoroutineScope.() -> Unit,
+    ): Job = viewModelScope.launch {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            preparing = false
             error = e.message ?: e.toString()
         }
     }
@@ -248,7 +253,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             nextComments = loaded.commentsToken
         }
         playJob = launchReporting {
-            val opened = core().open(id, quality, 0)
+            preparing = true
+            Log.i("Tube", "open $id at ${quality}p")
+            // A stuck request must end in a message instead of an endless black screen.
+            val opened = withTimeoutOrNull(120_000) { core().open(id, quality, 0) }
+            preparing = false
+            if (opened == null) {
+                error = "Quá 120 giây vẫn chưa mở được video. Hãy lấy log thẻ TubeRust."
+                return@launchReporting
+            }
+            Log.i("Tube", "session ready")
             session = opened
             player.setMediaSource(sabrMediaSource(opened, title))
             player.prepare()
@@ -283,6 +297,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         session = null
         player.stop()
         player.clearMediaItems()
+        preparing = false
         nowPlaying = null
         infoJob?.cancel()
         commentsJob?.cancel()

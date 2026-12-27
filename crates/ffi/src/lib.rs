@@ -15,6 +15,27 @@ use tokio::runtime::{Builder, Runtime};
 
 uniffi::setup_scaffolding!();
 
+/// Logcat tag `TubeRust`. Without this, a stalled request leaves no trace.
+#[cfg(target_os = "android")]
+fn init_logging() {
+    use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
+    use tracing::Level;
+
+    let filter = Targets::new()
+        .with_default(Level::INFO)
+        .with_target("innertube", Level::DEBUG)
+        .with_target("innertube_js", Level::DEBUG)
+        .with_target("innertube_sabr", Level::DEBUG)
+        .with_target("innertube_pot", Level::DEBUG);
+    if let Ok(layer) = tracing_android::layer("TubeRust") {
+        // Fails on the second call (after signing in), which is harmless.
+        let _ = tracing_subscriber::registry().with(filter).with(layer).try_init();
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn init_logging() {}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 #[uniffi(flat_error)]
 pub enum AppError {
@@ -136,6 +157,7 @@ impl App {
         language: String,
         region: String,
     ) -> Result<Arc<Self>, AppError> {
+        init_logging();
         // Built first: `language` is moved into the struct below.
         let source = InnertubeSource::new(cookie.as_deref(), &language, &region).map_err(fail)?;
         Ok(Arc::new(Self {
@@ -280,13 +302,18 @@ impl App {
         start_ms: i64,
     ) -> Result<Arc<Player>, AppError> {
         let source = Arc::clone(&self.source);
-        let session = self
+        tracing::info!("open {video_id}: start");
+        let started = std::time::Instant::now();
+        let result = self
             .runtime
             .spawn(async move { source.open(&video_id, max_height, start_ms).await })
             .await
-            .map_err(fail)?
             .map_err(fail)?;
-        Ok(Arc::new(Player(session)))
+        match &result {
+            Ok(_) => tracing::info!("open: ready after {:?}", started.elapsed()),
+            Err(error) => tracing::error!("open: failed after {:?}: {error}", started.elapsed()),
+        }
+        Ok(Arc::new(Player(result.map_err(fail)?)))
     }
 
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryItem>, AppError> {

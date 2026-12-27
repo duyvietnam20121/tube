@@ -1,6 +1,7 @@
 package app.tube
 
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -22,6 +23,7 @@ private class SabrDataSource(
     private var uri: Uri? = null
     private var chunk = ByteArray(0)
     private var offset = 0
+    private var received = false
 
     override fun open(dataSpec: DataSpec): Long {
         if (dataSpec.position != 0L) throw IOException("The stream cannot be reopened mid-way")
@@ -41,6 +43,11 @@ private class SabrDataSource(
             }
             when (piece) {
                 is MediaPiece.Data -> {
+                    if (!received) {
+                        received = true
+                        val track = if (video) "video" else "audio"
+                        Log.i("Tube", "first $track data: ${piece.bytes.size} bytes")
+                    }
                     chunk = piece.bytes
                     this.offset = 0
                 }

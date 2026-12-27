@@ -335,6 +335,10 @@ private fun Watch(vm: AppViewModel) {
     Video(vm, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
     val title = vm.nowPlaying ?: return
     val info = vm.info
+    if (vm.preparing) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text("Đang chuẩn bị video…", Modifier.padding(horizontal = 16.dp))
+    }
     var expanded by remember(vm.nowPlayingId) { mutableStateOf(false) }
     var showComments by remember(vm.nowPlayingId) { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize()) {
