@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["third_party"]
 
 [workspace.package]
 edition = "2024"
@@ -15,3 +16,7 @@ thiserror = "2"
 opt-level = 3
 [profile.dev.package.rquickjs-core]
 opt-level = 3
+
+# Upstream still bundles ejs 0.8.0, which cannot solve YouTube's current player.
+[patch."https://github.com/moderntube/innertube-rs"]
+innertube-js = { path = "third_party/innertube-js" }

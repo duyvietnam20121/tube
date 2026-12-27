@@ -121,6 +121,7 @@ impl Drop for CancelOnDrop {
 #[derive(uniffi::Object)]
 pub struct App {
     incognito: AtomicBool,
+    language: String,
     runtime: Runtime,
     source: Arc<InnertubeSource>,
     storage: Mutex<Storage>,
@@ -129,8 +130,14 @@ pub struct App {
 #[uniffi::export]
 impl App {
     #[uniffi::constructor]
-    pub fn new(database_path: String, cookie: Option<String>) -> Result<Arc<Self>, AppError> {
+    pub fn new(
+        database_path: String,
+        cookie: Option<String>,
+        language: String,
+        region: String,
+    ) -> Result<Arc<Self>, AppError> {
         Ok(Arc::new(Self {
+            language,
             incognito: AtomicBool::new(false),
             // QuickJS recurses deeply while solving YouTube's player script, which
             // can overflow the small default stack and kill the whole process.
@@ -139,7 +146,7 @@ impl App {
                 .enable_all()
                 .build()
                 .map_err(fail)?,
-            source: Arc::new(InnertubeSource::new(cookie.as_deref()).map_err(fail)?),
+            source: Arc::new(InnertubeSource::new(cookie.as_deref(), &language, &region).map_err(fail)?),
             storage: Mutex::new(Storage::open(Path::new(&database_path)).map_err(fail)?),
         }))
     }
@@ -317,10 +324,11 @@ impl App {
         continuation: Option<String>,
     ) -> Result<SearchPage, AppError> {
         let source = Arc::clone(&self.source);
+        let language = self.language.clone();
         let page = self
             .runtime
             .spawn(async move {
-                home::load(source.as_ref(), topic.as_deref(), continuation.as_deref()).await
+                home::load(source.as_ref(), &language, topic.as_deref(), continuation.as_deref()).await
             })
             .await
             .map_err(fail)?
@@ -428,7 +436,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let database = root.join("db").into_os_string().into_string().unwrap();
-        (App::new(database, None).unwrap(), root)
+        (App::new(database, None, "vi".into(), "VN".into()).unwrap(), root)
     }
 
     #[test]

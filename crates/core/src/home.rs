@@ -2,12 +2,24 @@
 
 use crate::{Feed, Page, SourceError, VideoSource};
 
-const FALLBACK_QUERY: &str = "video thịnh hành Việt Nam";
+/// What to search for, in the viewer's language. The region itself is sent with every request.
+fn fallback_query(language: &str) -> &'static str {
+    match language {
+        "vi" => "video thịnh hành",
+        "ja" => "人気の動画",
+        "ko" => "인기 동영상",
+        "zh" => "热门视频",
+        "es" => "videos populares",
+        "fr" => "vidéos populaires",
+        _ => "trending videos",
+    }
+}
 /// Marks a continuation token that belongs to a search, not to the feed.
 const SEPARATOR: char = '\u{1f}';
 
 pub async fn load<S: VideoSource>(
     source: &S,
+    language: &str,
     topic: Option<&str>,
     continuation: Option<&str>,
 ) -> Result<Page, SourceError> {
@@ -24,7 +36,11 @@ pub async fn load<S: VideoSource>(
     {
         return Ok(page);
     }
-    search(source, topic.unwrap_or(FALLBACK_QUERY), None).await
+    let query = topic.unwrap_or_else(|| fallback_query(language));
+    // The first page favours new uploads so the home page does not look stale.
+    let mut page = source.recent(query).await?;
+    tag(&mut page, query);
+    Ok(page)
 }
 
 async fn search<S: VideoSource>(
@@ -33,8 +49,12 @@ async fn search<S: VideoSource>(
     token: Option<&str>,
 ) -> Result<Page, SourceError> {
     let mut page = source.search(query, token).await?;
-    page.continuation = page.continuation.map(|next| format!("{query}{SEPARATOR}{next}"));
+    tag(&mut page, query);
     Ok(page)
+}
+
+fn tag(page: &mut Page, query: &str) {
+    page.continuation = page.continuation.take().map(|next| format!("{query}{SEPARATOR}{next}"));
 }
 
 #[cfg(test)]
@@ -118,24 +138,24 @@ mod tests {
 
     #[test]
     fn uses_the_feed_when_it_has_videos() {
-        let page = run(load(&Fake { feed_has_videos: true }, None, None)).unwrap();
+        let page = run(load(&Fake { feed_has_videos: true }, "vi", None, None)).unwrap();
         assert_eq!(page.videos[0].id, "feed");
     }
 
     #[test]
     fn empty_feed_falls_back_to_search_and_keeps_paging_it() {
         let source = Fake { feed_has_videos: false };
-        let first = run(load(&source, None, None)).unwrap();
-        assert_eq!(first.videos[0].id, format!("{FALLBACK_QUERY}/first"));
+        let first = run(load(&source, "vi", None, None)).unwrap();
+        assert_eq!(first.videos[0].id, format!("video thịnh hành/first"));
 
-        let second = run(load(&source, None, first.continuation.as_deref())).unwrap();
-        assert_eq!(second.videos[0].id, format!("{FALLBACK_QUERY}/next"));
+        let second = run(load(&source, "vi", None, first.continuation.as_deref())).unwrap();
+        assert_eq!(second.videos[0].id, format!("video thịnh hành/next"));
     }
 
     #[test]
     fn topic_searches_even_when_the_feed_has_videos() {
         let source = Fake { feed_has_videos: true };
-        let page = run(load(&source, Some("nhạc"), None)).unwrap();
+        let page = run(load(&source, "vi", Some("nhạc"), None)).unwrap();
         assert_eq!(page.videos[0].id, "nhạc/first");
     }
 }

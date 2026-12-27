@@ -41,13 +41,17 @@ pub struct InnertubeSource {
 
 impl InnertubeSource {
     /// `cookie` is the `Cookie` header of a signed-in YouTube session, if any.
-    pub fn new(cookie: Option<&str>) -> Result<Self, SourceError> {
+    pub fn new(cookie: Option<&str>, language: &str, region: &str) -> Result<Self, SourceError> {
+        // YouTube localises results from these, not only from the IP address.
+        let mut config = ClientConfig::web();
+        config.hl = language.to_owned();
+        config.gl = region.to_owned();
         let session = match cookie {
             Some(header) => {
                 let credentials = Credentials::from_cookie_header(header).map_err(upstream)?;
-                Session::authenticated(ClientConfig::web(), credentials)
+                Session::authenticated(config, credentials)
             }
-            None => Session::new(ClientConfig::web()),
+            None => Session::new(config),
         };
         Ok(Self {
             session: session.map_err(upstream)?,
@@ -125,6 +129,12 @@ impl VideoSource for InnertubeSource {
         }
         .map_err(upstream)?;
 
+        Ok(to_page(results))
+    }
+
+    async fn recent(&self, query: &str) -> Result<Page, SourceError> {
+        // YouTube's "uploaded this week" search filter.
+        let results = self.session.search(query, Some("EgIIAw==")).await.map_err(upstream)?;
         Ok(to_page(results))
     }
 
@@ -267,8 +277,8 @@ mod tests {
 
     #[test]
     fn rejects_a_cookie_without_a_login() {
-        assert!(InnertubeSource::new(Some("PREF=1")).is_err());
-        assert!(InnertubeSource::new(Some("SAPISID=abc")).is_ok());
-        assert!(InnertubeSource::new(None).is_ok());
+        assert!(InnertubeSource::new(Some("PREF=1"), "vi", "VN").is_err());
+        assert!(InnertubeSource::new(Some("SAPISID=abc"), "vi", "VN").is_ok());
+        assert!(InnertubeSource::new(None, "vi", "VN").is_ok());
     }
 }

@@ -122,6 +122,11 @@ pub trait VideoSource: Send + Sync {
         continuation: Option<&str>,
     ) -> impl Future<Output = Result<Page, SourceError>> + Send;
 
+    /// Videos uploaded recently; sources without such a filter use a plain search.
+    fn recent(&self, query: &str) -> impl Future<Output = Result<Page, SourceError>> + Send {
+        self.search(query, None)
+    }
+
     fn open(
         &self,
         video_id: &str,

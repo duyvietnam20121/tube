@@ -1,0 +1,21 @@
+[package]
+name = "innertube-js"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT AND Unlicense"
+publish = false
+
+[dependencies]
+# Native n-sig pass (src/native.rs). oxc parses base.js in ~90ms where the
+# vendored meriyah-in-QuickJS pass takes ~8.7s; ejs stays as the fallback.
+oxc_allocator = "0.145"
+oxc_ast = "0.145"
+oxc_parser = "0.145"
+oxc_span = "0.145"
+rquickjs = "0.12"
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tokio = { version = "1", features = ["rt"] }
+

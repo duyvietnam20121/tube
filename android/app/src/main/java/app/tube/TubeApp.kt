@@ -1,6 +1,8 @@
 package app.tube
 
 import android.app.Application
+import android.telephony.TelephonyManager
+import java.util.Locale
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
@@ -32,7 +34,13 @@ class TubeApp : Application() {
     val core: App
         @Synchronized get() = cachedCore ?: run {
             val database = getDatabasePath("tube.db").also { it.parentFile?.mkdirs() }
-            App(database.path, account.getString("cookie", null)).also { cachedCore = it }
+            val locale = Locale.getDefault()
+            // The mobile network's country follows the user when travelling.
+            val network = getSystemService(TelephonyManager::class.java)?.networkCountryIso
+            val region = network?.takeIf { it.isNotEmpty() } ?: locale.country.ifEmpty { "US" }
+            val cookie = account.getString("cookie", null)
+            App(database.path, cookie, locale.language, region.uppercase())
+                .also { cachedCore = it }
         }
 
     /** Pass `null` to sign out. The next use of [core] picks up the change. */
