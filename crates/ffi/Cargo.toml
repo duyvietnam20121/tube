@@ -4,6 +4,14 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+# The binding generator and its CLI dependencies are not part of the app's library.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["bindgen"]
+
 [lib]
 crate-type = ["cdylib", "lib"]
 
@@ -14,7 +22,7 @@ source-innertube = { path = "../source-innertube" }
 storage = { path = "../storage" }
 tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread"] }
-uniffi = { version = "0.33", features = ["cli"] }
+uniffi = "0.33"
 
 # Sends the Rust and library logs to logcat.
 [target.'cfg(target_os = "android")'.dependencies]

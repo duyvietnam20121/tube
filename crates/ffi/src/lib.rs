@@ -21,12 +21,14 @@ fn init_logging() {
     use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
     use tracing::Level;
 
+    // Library debug logs cost time on old phones, so release builds skip them.
+    let library = if cfg!(debug_assertions) { Level::DEBUG } else { Level::INFO };
     let filter = Targets::new()
         .with_default(Level::INFO)
-        .with_target("innertube", Level::DEBUG)
-        .with_target("innertube_js", Level::DEBUG)
-        .with_target("innertube_sabr", Level::DEBUG)
-        .with_target("innertube_pot", Level::DEBUG);
+        .with_target("innertube", library)
+        .with_target("innertube_js", library)
+        .with_target("innertube_sabr", library)
+        .with_target("innertube_pot", library);
     if let Ok(layer) = tracing_android::layer("TubeRust") {
         // Fails on the second call (after signing in), which is harmless.
         let _ = tracing_subscriber::registry().with(filter).with(layer).try_init();
@@ -166,6 +168,8 @@ impl App {
             // QuickJS recurses deeply while solving YouTube's player script, which
             // can overflow the small default stack and kill the whole process.
             runtime: Builder::new_multi_thread()
+                // The work is network bound; fewer threads means less stack memory.
+                .worker_threads(2)
                 .thread_stack_size(8 * 1024 * 1024)
                 .enable_all()
                 .build()

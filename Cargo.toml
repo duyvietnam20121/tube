@@ -20,3 +20,20 @@ opt-level = 3
 # Upstream still bundles ejs 0.8.0, which cannot solve YouTube's current player.
 [patch."https://github.com/moderntube/innertube-rs"]
 innertube-js = { path = "third_party/innertube-js" }
+
+# Smaller library: link-time optimisation across all crates, size-optimised by default.
+# `panic` stays "unwind" so UniFFI can turn a Rust panic into a Kotlin exception.
+# Symbols are kept because uniffi-bindgen reads them from the built library.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "debuginfo"
+
+# Solving YouTube's player script is CPU bound, so these stay optimised for speed.
+[profile.release.package.rquickjs-sys]
+opt-level = 3
+[profile.release.package.rquickjs-core]
+opt-level = 3
+[profile.release.package.oxc_parser]
+opt-level = 3

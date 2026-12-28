@@ -41,6 +41,8 @@ pub struct Storage(Connection);
 impl Storage {
     pub fn open(path: &Path) -> Result<Self> {
         let db = Connection::open(path)?;
+        // The position is saved often: WAL avoids a full sync on every write.
+        db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version < 1 {
             db.execute_batch(SCHEMA_V1)?;
