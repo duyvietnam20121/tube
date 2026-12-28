@@ -1,8 +1,10 @@
 package app.tube.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -33,6 +35,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.ui.PlayerView
 import app.tube.*
 import coil.compose.AsyncImage
@@ -53,12 +58,30 @@ fun AppUi(vm: AppViewModel, inPip: Boolean) {
         Surface(Modifier.fillMaxSize()) {
             val landscape =
                 LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val watching = vm.screen == Screen.WATCH && vm.nowPlaying != null
+            // Either the button or turning the phone sideways gives a full-screen player.
+            val full = watching && (vm.fullscreen || landscape)
+            SystemBars(hidden = full && !inPip)
+            val activity = LocalContext.current as Activity
+            LaunchedEffect(watching) {
+                if (!watching) {
+                    vm.fullscreen = false
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+            val toggle = {
+                vm.fullscreen = !full
+                activity.requestedOrientation =
+                    if (full) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
             when {
                 inPip -> Video(vm, Modifier.fillMaxSize(), controls = false)
-                // Turning the phone sideways on the watch page gives a full-screen player.
-                landscape && vm.screen == Screen.WATCH && vm.nowPlaying != null ->
-                    Video(vm, Modifier.fillMaxSize())
-                else -> Shell(vm)
+                full -> {
+                    BackHandler(onBack = toggle)
+                    Video(vm, Modifier.fillMaxSize(), onFullscreen = toggle)
+                }
+                else -> Shell(vm, toggle)
             }
             vm.error?.let { ErrorDialog(it) { vm.error = null } }
         }
@@ -67,7 +90,7 @@ fun AppUi(vm: AppViewModel, inPip: Boolean) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Shell(vm: AppViewModel) {
+private fun Shell(vm: AppViewModel, onFullscreen: () -> Unit) {
     BackHandler(enabled = vm.screen != Screen.HOME) { vm.open(Screen.HOME) }
     Scaffold(
         topBar = {
@@ -121,7 +144,7 @@ private fun Shell(vm: AppViewModel) {
                 Screen.LIBRARY -> Library(vm)
                 Screen.SEARCH -> Search(vm)
                 Screen.SETTINGS -> Settings(vm)
-                Screen.WATCH -> Watch(vm)
+                Screen.WATCH -> Watch(vm, onFullscreen)
             }
         }
     }
@@ -179,13 +202,34 @@ private fun Subscriptions(vm: AppViewModel) {
 }
 
 @Composable
+private fun SystemBars(hidden: Boolean) {
+    val window = (LocalContext.current as Activity).window
+    LaunchedEffect(hidden) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val bars = WindowInsetsCompat.Type.systemBars()
+        if (hidden) controller.hide(bars) else controller.show(bars)
+    }
+}
+
+@Composable
 private fun Message(text: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) { Text(text) }
 }
 
 @Composable
 private fun Feed(vm: AppViewModel, list: Paged, empty: String) {
-    if (list.videos.isEmpty() && !list.loading) return Message(empty)
+    if (list.videos.isEmpty() && !list.loading) {
+        return Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            Arrangement.Center,
+            Alignment.CenterHorizontally,
+        ) {
+            Text(empty)
+            Button({ list.refresh() }) { Text("Thử lại") }
+        }
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         items(list.videos) { VideoCard(vm, it) }
         item {
@@ -321,18 +365,28 @@ private fun Search(vm: AppViewModel) {
 }
 
 @Composable
-private fun Video(vm: AppViewModel, modifier: Modifier, controls: Boolean = true) {
+private fun Video(
+    vm: AppViewModel,
+    modifier: Modifier,
+    controls: Boolean = true,
+    onFullscreen: (() -> Unit)? = null,
+) {
     AndroidView(
         factory = { PlayerView(it).apply { player = vm.player } },
-        update = { it.useController = controls },
+        update = { view ->
+            view.useController = controls
+            onFullscreen?.let { action ->
+                view.setFullscreenButtonClickListener { action() }
+            }
+        },
         onRelease = { it.player = null },
         modifier = modifier,
     )
 }
 
 @Composable
-private fun Watch(vm: AppViewModel) {
-    Video(vm, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+private fun Watch(vm: AppViewModel, onFullscreen: () -> Unit) {
+    Video(vm, Modifier.fillMaxWidth().aspectRatio(16f / 9f), onFullscreen = onFullscreen)
     val title = vm.nowPlaying ?: return
     val info = vm.info
     if (vm.preparing) {
@@ -441,7 +495,8 @@ private fun Settings(vm: AppViewModel) {
         Setting("Giao diện", vm.theme.label) { vm.cycleTheme() }
         Setting("Chế độ ẩn danh", onOff(vm.incognito)) { vm.toggleIncognito() }
         Setting("Xoá lịch sử xem", "Không thể hoàn tác") { vm.clearHistory() }
-        Setting("Phiên bản", "0.1.0") {}
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        Setting("Phiên bản", version.orEmpty()) {}
     }
 }
 

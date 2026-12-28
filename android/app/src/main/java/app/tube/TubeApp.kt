@@ -28,9 +28,9 @@ class TubeApp : Application() {
         if (!crashFile.exists()) return null
         return crashFile.readText().also { crashFile.delete() }
     }
-    private val account by lazy { getSharedPreferences("account", MODE_PRIVATE) }
+    private val account by lazy { SecretStore(getSharedPreferences("account", MODE_PRIVATE)) }
 
-    val signedIn get() = account.contains("cookie")
+    val signedIn get() = account.isPresent
 
     val core: App
         @Synchronized get() = cachedCore ?: run {
@@ -39,7 +39,7 @@ class TubeApp : Application() {
             // The mobile network's country follows the user when travelling.
             val network = getSystemService(TelephonyManager::class.java)?.networkCountryIso
             val region = network?.takeIf { it.isNotEmpty() } ?: locale.country.ifEmpty { "US" }
-            val cookie = account.getString("cookie", null)
+            val cookie = account.read()
             App(database.path, cookie, locale.language, region.uppercase())
                 .also { cachedCore = it }
         }
@@ -47,7 +47,7 @@ class TubeApp : Application() {
     /** Pass `null` to sign out. The next use of [core] picks up the change. */
     @Synchronized
     fun signIn(cookie: String?) {
-        account.edit().putString("cookie", cookie).apply()
+        account.write(cookie)
         cachedCore = null
     }
 

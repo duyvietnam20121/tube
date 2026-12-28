@@ -79,6 +79,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val player get() = tube.player
 
     var screen by mutableStateOf(Screen.HOME)
+    var fullscreen by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var signedIn by mutableStateOf(tube.signedIn)
         private set

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -20,8 +21,16 @@ class LoginActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = object : WebViewClient() {
+                // Sign-in pages are never loaded over an unencrypted or custom scheme.
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ) = request.url.scheme != "https"
+
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (Uri.parse(url).host?.endsWith("youtube.com") != true) return
+                    // An exact match: "evilyoutube.com" must not pass.
+                    val host = Uri.parse(url).host ?: return
+                    if (host != "youtube.com" && !host.endsWith(".youtube.com")) return
                     val cookie = CookieManager.getInstance().getCookie("https://www.youtube.com")
                     if (cookie?.contains("SAPISID=") == true) {
                         (application as TubeApp).signIn(cookie)

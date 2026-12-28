@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <application android:name=".TubeApp" android:allowBackup="false" android:label="Tube"
+    <application android:name=".TubeApp" android:allowBackup="false" android:usesCleartextTraffic="false" android:label="Tube"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
