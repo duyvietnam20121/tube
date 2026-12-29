@@ -20,6 +20,7 @@ app-core.workspace = true
 thiserror.workspace = true
 source-innertube = { path = "../source-innertube" }
 storage = { path = "../storage" }
+sponsorblock = { path = "../sponsorblock" }
 tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 uniffi = "0.33"

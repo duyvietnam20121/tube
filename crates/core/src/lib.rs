@@ -91,6 +91,8 @@ pub trait PlaybackSession: Send + Sync {
     fn set_position(&self, ms: i64);
     fn seek(&self, ms: i64);
     fn set_quality(&self, height: i32);
+    /// Restarts one track; the next piece begins with its init segment.
+    fn seek_track(&self, _track: TrackKind, _ms: i64) {}
     fn cancel(&self);
 }
 

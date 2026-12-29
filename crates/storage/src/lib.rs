@@ -1,5 +1,7 @@
 //! Local data: history and subscriptions.
 
+mod backup;
+
 use std::path::Path;
 
 use rusqlite::{Connection, Result, params};
@@ -121,6 +123,15 @@ impl Storage {
     pub fn clear_searches(&self) -> Result<()> {
         self.0.execute("DELETE FROM search_history", [])?;
         Ok(())
+    }
+
+    /// Where the video was left, or 0.
+    pub fn position(&self, video_id: &str) -> Result<i64> {
+        self.0.query_row(
+            "SELECT IFNULL((SELECT position_ms FROM history WHERE video_id = ?1), 0)",
+            [video_id],
+            |row| row.get(0),
+        )
     }
 
     pub fn clear_history(&self) -> Result<()> {

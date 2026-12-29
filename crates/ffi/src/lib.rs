@@ -50,6 +50,12 @@ fn fail(error: impl std::fmt::Display) -> AppError {
 }
 
 #[derive(uniffi::Record)]
+pub struct SkipSegment {
+    pub start_ms: i64,
+    pub end_ms: i64,
+}
+
+#[derive(uniffi::Record)]
 pub struct VideoItem {
     pub id: String,
     pub title: String,
@@ -218,6 +224,30 @@ impl App {
     pub fn clear_searches(&self) -> Result<(), AppError> {
         let storage = self.storage.lock().unwrap_or_else(PoisonError::into_inner);
         storage.clear_searches().map_err(fail)
+    }
+
+    pub async fn skip_segments(&self, video_id: String) -> Result<Vec<SkipSegment>, AppError> {
+        let found = self
+            .runtime
+            .spawn(async move { sponsorblock::segments(&video_id).await })
+            .await
+            .map_err(fail)?;
+        Ok(found.into_iter().map(|(start_ms, end_ms)| SkipSegment { start_ms, end_ms }).collect())
+    }
+
+    pub fn position_of(&self, video_id: String) -> Result<i64, AppError> {
+        let storage = self.storage.lock().unwrap_or_else(PoisonError::into_inner);
+        storage.position(&video_id).map_err(fail)
+    }
+
+    pub fn export_backup(&self) -> Result<String, AppError> {
+        let storage = self.storage.lock().unwrap_or_else(PoisonError::into_inner);
+        storage.export().map_err(fail)
+    }
+
+    pub fn import_backup(&self, json: String) -> Result<(), AppError> {
+        let storage = self.storage.lock().unwrap_or_else(PoisonError::into_inner);
+        storage.import(&json).map_err(fail)
     }
 
     pub fn clear_history(&self) -> Result<(), AppError> {
@@ -473,6 +503,11 @@ impl Player {
 
     pub fn seek(&self, ms: i64) {
         self.0.seek(ms);
+    }
+
+    pub fn seek_track(&self, video: bool, ms: i64) {
+        let kind = if video { TrackKind::Video } else { TrackKind::Audio };
+        self.0.seek_track(kind, ms);
     }
 
     pub fn set_quality(&self, height: i32) {

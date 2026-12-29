@@ -231,6 +231,13 @@ impl PlaybackSession for VodSession {
         self.audio.reposition(ms);
     }
 
+    fn seek_track(&self, kind: TrackKind, ms: i64) {
+        match kind {
+            TrackKind::Video => self.video.reposition(ms),
+            TrackKind::Audio => self.audio.reposition(ms),
+        }
+    }
+
     fn set_quality(&self, height: i32) {
         self.vod.pin_height(height);
     }

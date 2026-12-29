@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -513,6 +515,19 @@ private fun Settings(vm: AppViewModel) {
         Setting("Tự vào cửa sổ nổi", onOff(vm.autoPip)) { vm.toggleAutoPip() }
         Setting("Giao diện", vm.theme.label) { vm.cycleTheme() }
         Setting("Tự phát video kế", onOff(vm.autoplay)) { vm.toggleAutoplay() }
+        Setting("SponsorBlock (bỏ qua quảng cáo trong video)", onOff(vm.sponsorBlock)) {
+            vm.toggleSponsorBlock()
+        }
+        val export = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri -> uri?.let { vm.exportBackup(it) } }
+        val restore = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri -> uri?.let { vm.importBackup(it) } }
+        Setting("Sao lưu", vm.notice ?: "Lịch sử, xem sau, đăng ký") {
+            export.launch("tube-backup.json")
+        }
+        Setting("Khôi phục", "Từ tệp sao lưu") { restore.launch(arrayOf("*/*")) }
         Setting("Chế độ ẩn danh", onOff(vm.incognito)) { vm.toggleIncognito() }
         Setting("Xoá lịch sử tìm kiếm", "${vm.searches.size} mục") { vm.clearSearches() }
         Setting("Xoá lịch sử xem", "Không thể hoàn tác") { vm.clearHistory() }

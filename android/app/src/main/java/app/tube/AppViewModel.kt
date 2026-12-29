@@ -2,6 +2,7 @@ package app.tube
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.snapshotFlow
 import android.webkit.CookieManager
@@ -21,6 +22,7 @@ import uniffi.ffi.HistoryItem
 import uniffi.ffi.VideoInfo
 import uniffi.ffi.SavedVideo
 import uniffi.ffi.SearchPage
+import uniffi.ffi.SkipSegment
 import uniffi.ffi.VideoItem
 import uniffi.ffi.videoIdFromText
 import uniffi.ffi.Player as Session
@@ -146,6 +148,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var sleepMinutes by mutableStateOf(0)
         private set
     private var session: Session? = null
+    private var stream: SabrStream? = null
+    var sponsorBlock by mutableStateOf(prefs.getBoolean("sponsorBlock", true))
+        private set
+    var notice by mutableStateOf<String?>(null)
     private var playJob: Job? = null
     private var sleepJob: Job? = null
 
@@ -154,6 +160,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (state != Player.STATE_ENDED || !autoplay) return
             info?.related?.firstOrNull { !it.live && it.id !in watched }
                 ?.let { play(it.id, it.title) }
+        }
+
+        // Every seek restarts the stream at the target; see SabrStream.
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            val current = stream ?: return
+            if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+            current.seek(newPosition.positionMs)
+            tube.player.setMediaSource(
+                current.mediaSource(nowPlaying.orEmpty()),
+                newPosition.positionMs,
+            )
+            tube.player.prepare()
         }
 
         override fun onIsPlayingChanged(playing: Boolean) {
@@ -283,7 +305,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             preparing = true
             Log.i("Tube", "open $id at ${quality}p")
             // A stuck request must end in a message instead of an endless black screen.
-            val opened = withTimeoutOrNull(120_000) { core().open(id, quality, 0) }
+            val library = core()
+            var start = withContext(Dispatchers.IO) { library.positionOf(id) }
+            val opened = withTimeoutOrNull(120_000) { library.open(id, quality, start) }
             preparing = false
             if (opened == null) {
                 error = "Quá 120 giây vẫn chưa mở được video. Hãy lấy log thẻ TubeRust."
@@ -291,11 +315,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             Log.i("Tube", "session ready")
             session = opened
-            player.setMediaSource(sabrMediaSource(opened, title))
+            val source = SabrStream(opened)
+            // A finished video starts again from the beginning.
+            if (start > opened.durationMs() - 15_000) {
+                start = 0
+                opened.seek(0)
+            }
+            stream = source
+            player.setMediaSource(source.mediaSource(title), start)
             player.prepare()
             player.play()
-            val library = core()
-            withContext(Dispatchers.IO) { library.savePosition(id, title, 0) }
+            withContext(Dispatchers.IO) { library.savePosition(id, title, start) }
+            var segments = emptyList<SkipSegment>()
+            if (sponsorBlock) launch { segments = library.skipSegments(id) }
             while (isActive) {
                 val position = player.currentPosition
                 opened.setPosition(position)
@@ -303,7 +335,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     val current = core()
                     withContext(Dispatchers.IO) { current.savePosition(id, title, position) }
                 }
-                delay(1_000)
+                segments.firstOrNull { position >= it.startMs && position < it.endMs - 1_000 }
+                    ?.let {
+                        // Skipped once, so seeking back into it plays it.
+                        segments = segments - it
+                        player.seekTo(it.endMs)
+                    }
+                delay(500)
             }
         }
     }
@@ -322,6 +360,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         playJob?.cancel()
         session?.cancel()
         session = null
+        stream = null
         player.stop()
         player.clearMediaItems()
         preparing = false
@@ -359,6 +398,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) { core.clearSearches() }
             searches = emptyList()
         }
+    }
+
+    fun toggleSponsorBlock() {
+        sponsorBlock = !sponsorBlock
+        prefs.edit().putBoolean("sponsorBlock", sponsorBlock).apply()
+    }
+
+    fun exportBackup(uri: Uri) = launchReporting {
+        val core = core()
+        withContext(Dispatchers.IO) {
+            val json = core.exportBackup()
+            checkNotNull(tube.contentResolver.openOutputStream(uri, "wt"))
+                .use { it.write(json.toByteArray()) }
+        }
+        notice = "Đã sao lưu"
+    }
+
+    fun importBackup(uri: Uri) = launchReporting {
+        val core = core()
+        withContext(Dispatchers.IO) {
+            val json = checkNotNull(tube.contentResolver.openInputStream(uri))
+                .use { it.readBytes().decodeToString() }
+            core.importBackup(json)
+        }
+        refreshLibrary()
+        notice = "Đã khôi phục"
     }
 
     fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
