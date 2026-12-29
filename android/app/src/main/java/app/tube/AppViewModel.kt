@@ -22,6 +22,7 @@ import uniffi.ffi.VideoInfo
 import uniffi.ffi.SavedVideo
 import uniffi.ffi.SearchPage
 import uniffi.ffi.VideoItem
+import uniffi.ffi.videoIdFromText
 import uniffi.ffi.Player as Session
 
 enum class Screen { HOME, SUBSCRIPTIONS, LIBRARY, SEARCH, SETTINGS, WATCH, CHANNEL }
@@ -71,6 +72,8 @@ class Paged(
         }
     }
 }
+
+private const val SHARED_TITLE = "Video được chia sẻ"
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val tube = application as TubeApp
@@ -132,6 +135,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var commentsJob: Job? = null
     var isPlaying by mutableStateOf(false)
         private set
+    var searches by mutableStateOf(emptyList<String>())
+        private set
+    var autoplay by mutableStateOf(prefs.getBoolean("autoplay", true))
+        private set
+    // Stops autoplay from bouncing between two videos that recommend each other.
+    private val watched = mutableSetOf<String>()
     var preparing by mutableStateOf(false)
         private set
     var sleepMinutes by mutableStateOf(0)
@@ -141,6 +150,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var sleepJob: Job? = null
 
     private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state != Player.STATE_ENDED || !autoplay) return
+            info?.related?.firstOrNull { !it.live && it.id !in watched }
+                ?.let { play(it.id, it.title) }
+        }
+
         override fun onIsPlayingChanged(playing: Boolean) {
             isPlaying = playing
         }
@@ -239,18 +254,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         query = text
         suggestJob?.cancel()
         suggestions = emptyList()
-        if (query.isNotBlank()) results.refresh()
+        if (query.isBlank()) return
+        results.refresh()
+        launchReporting {
+            val core = core()
+            searches = withContext(Dispatchers.IO) {
+                core.addSearch(text)
+                core.searches()
+            }
+        }
     }
 
     fun play(id: String, title: String) {
         stop()
         nowPlaying = title
         nowPlayingId = id
+        watched += id
         screen = Screen.WATCH
         // Loaded apart from playback: a missing description must not stop the video.
         infoJob = launchReporting {
             val loaded = core().details(id)
             info = loaded
+            // A shared link has no title until the details arrive.
+            if (title == SHARED_TITLE) loaded.title?.let { nowPlaying = it }
             nextComments = loaded.commentsToken
         }
         playJob = launchReporting {
@@ -317,6 +343,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openShared(text: String) {
+        val id = videoIdFromText(text)
+        if (id == null) error = "Không tìm thấy link video YouTube." else play(id, SHARED_TITLE)
+    }
+
+    fun toggleAutoplay() {
+        autoplay = !autoplay
+        prefs.edit().putBoolean("autoplay", autoplay).apply()
+    }
+
+    fun clearSearches() {
+        launchReporting {
+            val core = core()
+            withContext(Dispatchers.IO) { core.clearSearches() }
+            searches = emptyList()
+        }
+    }
+
     fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
 
     fun cycleSleepTimer() {
@@ -335,6 +379,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         history = withContext(Dispatchers.IO) { core.history(50u) }
         saved = withContext(Dispatchers.IO) { core.watchLater() }
         channels = withContext(Dispatchers.IO) { core.localSubscriptions() }
+        searches = withContext(Dispatchers.IO) { core.searches() }
         offline = withContext(Dispatchers.IO) { core.downloads(downloadRoot.path) }
     }
 

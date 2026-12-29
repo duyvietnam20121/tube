@@ -3,6 +3,7 @@ package app.tube
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.ComponentName
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +32,18 @@ class MainActivity : ComponentActivity() {
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controller = MediaController.Builder(this, token).buildAsync()
         setContent { AppUi(vm, inPip) }
+        // Not on recreation, or the shared video would restart.
+        if (savedInstanceState == null) handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    private fun handleShare(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND) return
+        intent.getStringExtra(Intent.EXTRA_TEXT)?.let(vm::openShared)
     }
 
     override fun onResume() {

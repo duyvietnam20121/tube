@@ -78,6 +78,7 @@ impl VideoSource for InnertubeSource {
     async fn details(&self, video_id: &str) -> Result<Details, SourceError> {
         let d = self.session.next(video_id).await.map_err(upstream)?;
         Ok(Details {
+            title: d.title,
             channel_id: d.channel_id,
             channel: d.channel,
             subscriber_count: d.subscriber_count,

@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use app_core::{Feed, Page, Piece, PlaybackSession, TrackKind, VideoSource, downloads, home};
+use app_core::{Feed, Page, Piece, PlaybackSession, TrackKind, VideoSource, downloads, home, link};
 use source_innertube::{InnertubeSource, VodSession};
 use storage::Storage;
 use tokio::runtime::{Builder, Runtime};
@@ -79,6 +79,7 @@ pub struct SavedVideo {
 
 #[derive(uniffi::Record)]
 pub struct VideoInfo {
+    pub title: Option<String>,
     pub channel_id: Option<String>,
     pub channel: Option<String>,
     pub subscriber_count: Option<String>,
@@ -124,6 +125,11 @@ fn to_search_page(page: Page) -> SearchPage {
 
 fn to_item(v: app_core::Video) -> VideoItem {
     VideoItem { id: v.id, title: v.title, channel: v.channel, duration: v.duration, live: v.live }
+}
+
+#[uniffi::export]
+pub fn video_id_from_text(text: String) -> Option<String> {
+    link::video_id(&text)
 }
 
 /// Implemented in Kotlin to show download progress.
@@ -196,6 +202,24 @@ impl App {
         Ok(to_search_page(page))
     }
 
+    pub fn add_search(&self, query: String) -> Result<(), AppError> {
+        if self.incognito.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let storage = self.storage.lock().unwrap_or_else(PoisonError::into_inner);
+        storage.add_search(query.trim()).map_err(fail)
+    }
+
+    pub fn searches(&self) -> Result<Vec<String>, AppError> {
+        let storage = self.storage.lock().unwrap_or_else(PoisonError::into_inner);
+        storage.searches(15).map_err(fail)
+    }
+
+    pub fn clear_searches(&self) -> Result<(), AppError> {
+        let storage = self.storage.lock().unwrap_or_else(PoisonError::into_inner);
+        storage.clear_searches().map_err(fail)
+    }
+
     pub fn clear_history(&self) -> Result<(), AppError> {
         let storage = self.storage.lock().unwrap_or_else(PoisonError::into_inner);
         storage.clear_history().map_err(fail)
@@ -210,6 +234,7 @@ impl App {
             .map_err(fail)?
             .map_err(fail)?;
         Ok(VideoInfo {
+            title: d.title,
             channel_id: d.channel_id,
             channel: d.channel,
             subscriber_count: d.subscriber_count,

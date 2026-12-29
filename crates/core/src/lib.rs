@@ -2,6 +2,7 @@
 
 pub mod downloads;
 pub mod home;
+pub mod link;
 
 use std::future::Future;
 
@@ -34,6 +35,7 @@ pub struct Page {
 
 #[derive(Debug)]
 pub struct Details {
+    pub title: Option<String>,
     pub channel_id: Option<String>,
     pub channel: Option<String>,
     pub subscriber_count: Option<String>,

@@ -349,7 +349,18 @@ private fun Search(vm: AppViewModel) {
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { vm.search() }),
     )
-    if (vm.suggestions.isEmpty()) {
+    if (vm.query.isBlank() && vm.searches.isNotEmpty()) {
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(vm.searches) { past ->
+                ListItem(
+                    headlineContent = { Text(past) },
+                    leadingContent = { Icon(Icons.Default.Refresh, null) },
+                    modifier = Modifier.clickable { vm.search(past) },
+                )
+            }
+            item { TextButton({ vm.clearSearches() }) { Text("Xoá lịch sử tìm kiếm") } }
+        }
+    } else if (vm.suggestions.isEmpty()) {
         Feed(vm, vm.results, "Nhập từ khoá rồi bấm tìm.")
     } else {
         LazyColumn(Modifier.fillMaxSize()) {
@@ -409,6 +420,13 @@ private fun Watch(vm: AppViewModel, onFullscreen: () -> Unit) {
                     Text(if (vm.saved.any { it.videoId == vm.nowPlayingId }) "Bỏ lưu" else "Lưu")
                 }
                 TextButton({ vm.download(vm.nowPlayingId, title) }) { Text("Tải") }
+                val context = LocalContext.current
+                TextButton({
+                    val send = Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${vm.nowPlayingId}")
+                    context.startActivity(Intent.createChooser(send, null))
+                }) { Text("Chia sẻ") }
                 TextButton({ vm.cycleQuality() }) { Text("${vm.quality}p") }
                 TextButton({ vm.cycleSleepTimer() }) {
                     Text(if (vm.sleepMinutes == 0) "Hẹn giờ" else "Tắt sau ${vm.sleepMinutes} phút")
@@ -462,9 +480,10 @@ private fun Watch(vm: AppViewModel, onFullscreen: () -> Unit) {
 private fun MiniPlayer(vm: AppViewModel, title: String) {
     Surface(tonalElevation = 4.dp, onClick = { vm.open(Screen.WATCH) }) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Thumbnail(vm.nowPlayingId, Modifier.width(80.dp).padding(end = 8.dp))
             Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             TextButton({ vm.togglePlay() }) { Text(if (vm.isPlaying) "Dừng" else "Phát") }
             IconButton({ vm.stop() }) { Icon(Icons.Default.Close, "Đóng") }
@@ -493,7 +512,9 @@ private fun Settings(vm: AppViewModel) {
         Setting("Chất lượng tối đa", "${vm.quality}p") { vm.cycleQuality() }
         Setting("Tự vào cửa sổ nổi", onOff(vm.autoPip)) { vm.toggleAutoPip() }
         Setting("Giao diện", vm.theme.label) { vm.cycleTheme() }
+        Setting("Tự phát video kế", onOff(vm.autoplay)) { vm.toggleAutoplay() }
         Setting("Chế độ ẩn danh", onOff(vm.incognito)) { vm.toggleIncognito() }
+        Setting("Xoá lịch sử tìm kiếm", "${vm.searches.size} mục") { vm.clearSearches() }
         Setting("Xoá lịch sử xem", "Không thể hoàn tác") { vm.clearHistory() }
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         Setting("Phiên bản", version.orEmpty()) {}

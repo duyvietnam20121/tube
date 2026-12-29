@@ -30,6 +30,12 @@ CREATE TABLE watch_later (
 PRAGMA user_version = 2;
 COMMIT;";
 
+const SCHEMA_V3: &str = "
+BEGIN;
+CREATE TABLE search_history (query TEXT PRIMARY KEY);
+PRAGMA user_version = 3;
+COMMIT;";
+
 pub struct HistoryEntry {
     pub video_id: String,
     pub title: String,
@@ -49,6 +55,9 @@ impl Storage {
         }
         if version < 2 {
             db.execute_batch(SCHEMA_V2)?;
+        }
+        if version < 3 {
+            db.execute_batch(SCHEMA_V3)?;
         }
         Ok(Self(db))
     }
@@ -94,6 +103,24 @@ impl Storage {
             .0
             .prepare("SELECT video_id, title FROM watch_later ORDER BY rowid DESC")?;
         statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect()
+    }
+
+    /// REPLACE gives a repeated query a new rowid, which moves it to the top.
+    pub fn add_search(&self, query: &str) -> Result<()> {
+        self.0.execute("INSERT OR REPLACE INTO search_history VALUES (?1)", [query])?;
+        Ok(())
+    }
+
+    pub fn searches(&self, limit: u32) -> Result<Vec<String>> {
+        let mut statement = self
+            .0
+            .prepare("SELECT query FROM search_history ORDER BY rowid DESC LIMIT ?1")?;
+        statement.query_map([limit], |row| row.get(0))?.collect()
+    }
+
+    pub fn clear_searches(&self) -> Result<()> {
+        self.0.execute("DELETE FROM search_history", [])?;
+        Ok(())
     }
 
     pub fn clear_history(&self) -> Result<()> {
@@ -143,6 +170,17 @@ mod tests {
         assert_eq!(history[0].position_ms, 9);
         storage.clear_history().unwrap();
         assert!(storage.history(10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn repeated_search_moves_to_the_top() {
+        let storage = memory();
+        for query in ["a", "b", "a"] {
+            storage.add_search(query).unwrap();
+        }
+        assert_eq!(storage.searches(10).unwrap(), ["a", "b"]);
+        storage.clear_searches().unwrap();
+        assert!(storage.searches(10).unwrap().is_empty());
     }
 
     #[test]
