@@ -131,6 +131,11 @@ pub trait VideoSource: Send + Sync {
         self.search(query, None)
     }
 
+    /// Does the slow, video-independent setup ahead of the first video. Best effort.
+    fn prewarm(&self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+
     fn open(
         &self,
         video_id: &str,

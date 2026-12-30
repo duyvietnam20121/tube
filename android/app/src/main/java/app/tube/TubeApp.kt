@@ -1,6 +1,7 @@
 package app.tube
 
 import android.app.Application
+import android.system.Os
 import android.telephony.TelephonyManager
 import java.util.Locale
 import androidx.media3.common.AudioAttributes
@@ -16,6 +17,9 @@ class TubeApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Android has no writable default cache directory for native code. Without this
+        // the solved player script is thrown away and solved again on every launch.
+        Os.setenv("XDG_CACHE_HOME", cacheDir.path, true)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { crashFile.writeText(error.stackTraceToString()) }
@@ -61,8 +65,8 @@ class TubeApp : Application() {
             .setBufferDurationsMs(
                 /* minBufferMs = */ 30_000,
                 /* maxBufferMs = */ 60_000,
-                /* bufferForPlaybackMs = */ 2_500,
-                /* bufferForPlaybackAfterRebufferMs = */ 6_000,
+                /* bufferForPlaybackMs = */ 1_000,
+                /* bufferForPlaybackAfterRebufferMs = */ 4_000,
             )
             .build()
         ExoPlayer.Builder(this)

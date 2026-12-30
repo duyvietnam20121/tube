@@ -139,6 +139,11 @@ impl VideoSource for InnertubeSource {
         Ok(to_page(results))
     }
 
+    /// Fetches and solves YouTube's player script before the user picks a video.
+    async fn prewarm(&self) {
+        innertube::prewarm_session(&self.session, &self.solver).await;
+    }
+
     async fn open(
         &self,
         video_id: &str,

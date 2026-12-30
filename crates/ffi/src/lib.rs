@@ -354,6 +354,14 @@ impl App {
         Ok(to_search_page(page))
     }
 
+    pub async fn prewarm(&self) {
+        let source = Arc::clone(&self.source);
+        let started = std::time::Instant::now();
+        // Nothing to report: on failure the first video just pays the cost itself.
+        let _ = self.runtime.spawn(async move { source.prewarm().await }).await;
+        tracing::info!("prewarm took {:?}", started.elapsed());
+    }
+
     pub async fn open(
         &self,
         video_id: String,

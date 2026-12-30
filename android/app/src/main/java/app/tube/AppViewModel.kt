@@ -3,6 +3,7 @@ package app.tube
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.snapshotFlow
 import android.webkit.CookieManager
@@ -149,6 +150,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     private var session: Session? = null
     private var stream: SabrStream? = null
+    private var openedAt = 0L
     var sponsorBlock by mutableStateOf(prefs.getBoolean("sponsorBlock", true))
         private set
     var notice by mutableStateOf<String?>(null)
@@ -157,6 +159,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY && openedAt != 0L) {
+                Log.i("Tube", "playing after ${SystemClock.elapsedRealtime() - openedAt} ms")
+                openedAt = 0
+            }
             if (state != Player.STATE_ENDED || !autoplay) return
             info?.related?.firstOrNull { !it.live && it.id !in watched }
                 ?.let { play(it.id, it.title) }
@@ -196,6 +202,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         tube.takeCrashReport()?.let { error = "Lần trước app bị văng:\n$it" }
         home.refresh()
         launchReporting { refreshLibrary() }
+        launchReporting { core().prewarm() }
     }
 
     fun selectTopic(value: String?) {
@@ -303,6 +310,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         playJob = launchReporting {
             preparing = true
+            openedAt = SystemClock.elapsedRealtime()
             Log.i("Tube", "open $id at ${quality}p")
             // A stuck request must end in a message instead of an endless black screen.
             val library = core()
@@ -529,6 +537,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         stop()
         home.refresh()
         subscriptions.refresh()
+        launchReporting { core().prewarm() }
     }
 
     override fun onCleared() {
