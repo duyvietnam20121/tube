@@ -1,6 +1,8 @@
 package app.tube
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -150,6 +152,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     private var session: Session? = null
     private var stream: SabrStream? = null
+    private var online = false
     private var openedAt = 0L
     var sponsorBlock by mutableStateOf(prefs.getBoolean("sponsorBlock", true))
         private set
@@ -174,21 +177,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ?.let { play(it.id, it.title) }
         }
 
-        // Every seek restarts the stream at the target; see SabrStream.
+        // Every seek opens a new session at the target; see restart().
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
-            val current = stream ?: return
-            if (reason != Player.DISCONTINUITY_REASON_SEEK) return
-            Log.i("Tube", "seek ${oldPosition.positionMs} -> ${newPosition.positionMs}, reloading")
-            current.seek(newPosition.positionMs)
-            tube.player.setMediaSource(
-                current.mediaSource(nowPlaying.orEmpty()),
-                newPosition.positionMs,
-            )
-            tube.player.prepare()
+            if (!online || reason != Player.DISCONTINUITY_REASON_SEEK) return
+            Log.i("Tube", "seek ${oldPosition.positionMs} -> ${newPosition.positionMs}, reopening")
+            restart(newPosition.positionMs)
         }
 
         override fun onIsPlayingChanged(playing: Boolean) {
@@ -315,13 +312,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (title == SHARED_TITLE) loaded.title?.let { nowPlaying = it }
             nextComments = loaded.commentsToken
         }
+        online = true
+        startPlayback(id, title, startAt = null)
+    }
+
+    /**
+     * Opens a fresh session at the target. Seeking inside an existing one stalls: after a
+     * jump the library delivers one segment and then nothing more.
+     */
+    private fun restart(ms: Long) {
+        playJob?.cancel()
+        session?.cancel()
+        session = null
+        stream = null
+        // Keeps the media item, so the seek bar stays at the target while reopening.
+        player.stop()
+        startPlayback(nowPlayingId, nowPlaying.orEmpty(), startAt = ms)
+    }
+
+    private fun startPlayback(id: String, title: String, startAt: Long?) {
         playJob = launchReporting {
             preparing = true
             openedAt = SystemClock.elapsedRealtime()
             Log.i("Tube", "open $id at ${quality}p")
             // A stuck request must end in a message instead of an endless black screen.
             val library = core()
-            var start = withContext(Dispatchers.IO) { library.positionOf(id) }
+            var start = startAt ?: withContext(Dispatchers.IO) { library.positionOf(id) }
             val opened = withTimeoutOrNull(120_000) { library.open(id, quality, start) }
             preparing = false
             if (opened == null) {
@@ -332,7 +348,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             session = opened
             val source = SabrStream(opened)
             // A finished video starts again from the beginning.
-            if (start > opened.durationMs() - 15_000) {
+            if (startAt == null && start > opened.durationMs() - 15_000) {
                 start = 0
                 opened.seek(0)
             }
@@ -361,10 +377,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val waiting = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
                 stalledMs = if (waiting) stalledMs + 500 else 0
                 if (stalledMs >= 15_000) {
-                    // Seeking to the same spot rebuilds the stream, which unsticks it.
-                    Log.w("Tube", "stalled at ${player.currentPosition} ms, reloading")
-                    stalledMs = 0
-                    player.seekTo(player.currentPosition)
+                    // A new session unsticks it.
+                    Log.w("Tube", "stalled at ${player.currentPosition} ms, reopening")
+                    restart(player.currentPosition)
                 }
             }
         }
@@ -381,6 +396,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stop() {
+        online = false
         playJob?.cancel()
         session?.cancel()
         session = null
@@ -448,6 +464,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         refreshLibrary()
         notice = "Đã khôi phục"
+    }
+
+    fun saveLog(uri: Uri) = launchReporting {
+        withContext(Dispatchers.IO) {
+            checkNotNull(tube.contentResolver.openOutputStream(uri, "wt"))
+                .use { it.write(AppLog.read().toByteArray()) }
+        }
+        notice = "Đã lưu log"
+    }
+
+    fun copyLog() = launchReporting {
+        // The clipboard has a size limit, so keep the most recent part.
+        val log = withContext(Dispatchers.IO) { AppLog.read() }.takeLast(100_000)
+        tube.getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText("log", log))
+        notice = "Đã chép log"
     }
 
     fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
