@@ -528,6 +528,11 @@ private fun Settings(vm: AppViewModel) {
             export.launch("tube-backup.json")
         }
         Setting("Khôi phục", "Từ tệp sao lưu") { restore.launch(arrayOf("*/*")) }
+        val saveLog = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/plain"),
+        ) { uri -> uri?.let { vm.saveLog(it) } }
+        Setting("Chép log", vm.notice ?: "Để dán khi báo lỗi") { vm.copyLog() }
+        Setting("Lưu log ra tệp", "tube-log.txt") { saveLog.launch("tube-log.txt") }
         Setting("Chế độ ẩn danh", onOff(vm.incognito)) { vm.toggleIncognito() }
         Setting("Xoá lịch sử tìm kiếm", "${vm.searches.size} mục") { vm.clearSearches() }
         Setting("Xoá lịch sử xem", "Không thể hoàn tác") { vm.clearHistory() }
