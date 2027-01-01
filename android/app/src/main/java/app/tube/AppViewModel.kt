@@ -159,6 +159,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
+            // 1 idle, 2 buffering, 3 ready, 4 ended
+            Log.i(
+                "Tube",
+                "state $state at ${tube.player.currentPosition} ms, " +
+                    "buffered ${tube.player.totalBufferedDuration} ms",
+            )
             if (state == Player.STATE_READY && openedAt != 0L) {
                 Log.i("Tube", "playing after ${SystemClock.elapsedRealtime() - openedAt} ms")
                 openedAt = 0
@@ -176,6 +182,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         ) {
             val current = stream ?: return
             if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+            Log.i("Tube", "seek ${oldPosition.positionMs} -> ${newPosition.positionMs}, reloading")
             current.seek(newPosition.positionMs)
             tube.player.setMediaSource(
                 current.mediaSource(nowPlaying.orEmpty()),
@@ -336,6 +343,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) { library.savePosition(id, title, start) }
             var segments = emptyList<SkipSegment>()
             if (sponsorBlock) launch { segments = library.skipSegments(id) }
+            var stalledMs = 0
             while (isActive) {
                 val position = player.currentPosition
                 opened.setPosition(position)
@@ -350,6 +358,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         player.seekTo(it.endMs)
                     }
                 delay(500)
+                val waiting = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
+                stalledMs = if (waiting) stalledMs + 500 else 0
+                if (stalledMs >= 15_000) {
+                    // Seeking to the same spot rebuilds the stream, which unsticks it.
+                    Log.w("Tube", "stalled at ${player.currentPosition} ms, reloading")
+                    stalledMs = 0
+                    player.seekTo(player.currentPosition)
+                }
             }
         }
     }
