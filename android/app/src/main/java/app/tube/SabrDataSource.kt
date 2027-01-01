@@ -1,6 +1,7 @@
 package app.tube
 
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -52,7 +53,14 @@ private class SabrDataSource(
         while (this.offset == chunk.size) {
             if (!isCurrent()) throw IOException("Replaced by a newer source")
             val piece = try {
-                session.nextPiece(video)
+                val asked = SystemClock.elapsedRealtime()
+                session.nextPiece(video).also {
+                    val waited = SystemClock.elapsedRealtime() - asked
+                    // Shows which track starves the player, and for how long.
+                    if (waited > 2_000) {
+                        Log.w("Tube", "${if (video) "video" else "audio"} data took $waited ms")
+                    }
+                }
             } catch (e: Exception) {
                 throw IOException(e)
             }
